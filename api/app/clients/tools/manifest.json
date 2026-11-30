@@ -85,6 +85,14 @@
     "authConfig": []
   },
   {
+    "name": "Scheduled Chats",
+    "pluginKey": "list_scheduled_chats",
+    "toolkit": true,
+    "description": "Let the agent list, create, update and delete your scheduled chats.",
+    "agentsOnly": true,
+    "authConfig": []
+  },
+  {
     "name": "Ask User",
     "pluginKey": "ask_user_question",
     "description": "Let the agent pause mid-run to ask you a clarifying question and wait for your answer.",
