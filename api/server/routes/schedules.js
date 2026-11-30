@@ -21,6 +21,7 @@ const {
 } = require('~/server/services/Schedules');
 const { resolveAgentFireAccess } = require('~/server/services/Schedules/access');
 const canAccessFixedPause = require('~/server/services/Schedules/pause');
+const { setScheduleHandlers } = require('~/server/services/Schedules/tools');
 const methods = require('~/models');
 
 const { getRoleByName } = methods;
@@ -102,6 +103,8 @@ const handlers = createSchedulesHandlers({
       options,
     ),
 });
+
+setScheduleHandlers(handlers);
 
 const consentHost = require('~/server/services/Schedules/consent').consent;
 

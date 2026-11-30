@@ -72,6 +72,7 @@ const {
   resolveCollisionAuditNames,
 } = require('~/server/services/MCP');
 const { getMCPRequestContext } = require('~/server/services/MCPRequestContext');
+const { loadScheduleTools } = require('~/server/services/Schedules/tools');
 const { createOpenIDSessionTokenProvider } = require('~/server/services/OpenIDSessionRefresh');
 const { createFileSearchTool, primeFiles: primeSearchFiles } = require('./fileSearch');
 const { primeFiles: primeCodeFiles } = require('~/server/services/Files/Code/process');
@@ -198,6 +199,7 @@ const loadTools = async ({
   };
 
   const customConstructors = {
+    list_scheduled_chats: () => loadScheduleTools({ req: options.req, agent }),
     github_compare: () =>
       createGitHubCompareTool({
         config: options.req?.config?.githubCompare,

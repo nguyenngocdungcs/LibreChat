@@ -1,3 +1,5 @@
+import { scheduleToolkitExpansion } from '~/schedules/toolkit';
+
 export const IMAGE_GEN_OAI_TOOL = 'image_gen_oai';
 export const IMAGE_EDIT_OAI_TOOL = 'image_edit_oai';
 export const GEMINI_IMAGE_GEN_TOOL = 'gemini_image_gen';
@@ -9,8 +11,9 @@ export const GEMINI_IMAGE_GEN_TOOL = 'gemini_image_gen';
  */
 export const toolkitExpansion: {
   readonly image_gen_oai: readonly ['image_edit_oai'];
-} = {
+} & typeof scheduleToolkitExpansion = {
   image_gen_oai: ['image_edit_oai'],
+  ...scheduleToolkitExpansion,
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 /** Reverse mapping: maps child tool names to their parent toolkit key */

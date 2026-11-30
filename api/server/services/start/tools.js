@@ -9,6 +9,7 @@ const {
   getGitHubCompareCatalogTools,
   getSessionSendCatalogTools,
   getSessionStartCatalogTools,
+  getScheduleCatalogTools,
   isToolModuleFile,
   oaiToolkit,
   geminiToolkit,
@@ -115,6 +116,7 @@ function loadAndFormatTools({ directory, adminFilter = [], adminIncluded = [] })
     ...getSessionSendCatalogTools(adminIncluded, adminFilter),
     ...getSessionStartCatalogTools(adminIncluded, adminFilter),
   );
+  tools.push(...getScheduleCatalogTools(adminIncluded, adminFilter));
 
   return tools.reduce((map, tool) => {
     map[tool.function.name] = tool;
