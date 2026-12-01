@@ -1,4 +1,4 @@
-const { createScheduleTools } = require('@librechat/api');
+const { createHelperTools } = require('@librechat/api');
 const { findAccessibleResources } = require('~/server/services/PermissionService');
 const { hasCapability } = require('~/server/middleware/roles/capabilities');
 const { getRoleByName, getListAgentsByAccess, getAgentGraphNodes } = require('~/models');
@@ -15,11 +15,11 @@ function setScheduleHandlers(value) {
 }
 
 /** Builds the Agent Helper tools for one agent run. */
-function loadScheduleTools({ req, agent }) {
+function loadHelperTools({ req, agent }) {
   if (handlers == null) {
     throw new Error('Scheduled chat handlers are not registered');
   }
-  return createScheduleTools(
+  return createHelperTools(
     {
       handlers,
       getRoleByName,
@@ -30,4 +30,4 @@ function loadScheduleTools({ req, agent }) {
   );
 }
 
-module.exports = { setScheduleHandlers, loadScheduleTools };
+module.exports = { setScheduleHandlers, loadHelperTools };

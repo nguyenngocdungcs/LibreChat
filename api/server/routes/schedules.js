@@ -14,7 +14,7 @@ const {
   isUserDeleting,
 } = require('~/server/services/Schedules');
 const { resolveAgentFireAccess } = require('~/server/services/Schedules/access');
-const { setScheduleHandlers } = require('~/server/services/Schedules/tools');
+const { setScheduleHandlers } = require('~/server/services/Eklipse/helper');
 const methods = require('~/models');
 
 const { getRoleByName } = methods;

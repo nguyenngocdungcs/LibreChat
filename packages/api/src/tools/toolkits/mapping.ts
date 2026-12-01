@@ -1,4 +1,4 @@
-import { scheduleToolkitExpansion } from '~/schedules/toolkit';
+import { helperToolkitExpansion } from '~/eklipse/helper/toolkit';
 
 /**
  * Maps toolkit keys to additional tool names they contain.
@@ -7,9 +7,9 @@ import { scheduleToolkitExpansion } from '~/schedules/toolkit';
  */
 export const toolkitExpansion: {
   readonly image_gen_oai: readonly ['image_edit_oai'];
-} & typeof scheduleToolkitExpansion = {
+} & typeof helperToolkitExpansion = {
   image_gen_oai: ['image_edit_oai'],
-  ...scheduleToolkitExpansion,
+  ...helperToolkitExpansion,
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 /** Reverse mapping: maps child tool names to their parent toolkit key */

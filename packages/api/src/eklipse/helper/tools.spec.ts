@@ -1,11 +1,11 @@
 import { Permissions, PermissionTypes } from 'librechat-data-provider';
 import type { IRole, IUser } from '@librechat/data-schemas';
 import type { Response } from 'express';
-import type { ScheduleToolsContext, ScheduleToolsDeps } from './tools';
-import type { SchedulesHandlers } from './handlers';
+import type { HelperToolsContext, HelperToolsDeps } from './tools';
+import type { SchedulesHandlers } from '~/schedules/handlers';
 import type { ServerRequest } from '~/types';
-import { scheduleToolNames, getScheduleCatalogTools, scheduleToolDefinitions } from './toolkit';
-import { createScheduleTools } from './tools';
+import { helperToolNames, getHelperCatalogTools, helperToolDefinitions } from './toolkit';
+import { createHelperTools } from './tools';
 
 type Call = { params: unknown; body: unknown; user: unknown };
 
@@ -44,7 +44,7 @@ function setup({
   const req = {
     user,
     body: { timezone: 'Asia/Ho_Chi_Minh', chatProjectId: 'project-1', conversationId },
-  } as unknown as ScheduleToolsContext['req'];
+  } as unknown as HelperToolsContext['req'];
   const agents = {
     hasCapability: jest.fn(async () => manager),
     findAccessibleResources: jest.fn(async () => ['oid-1', 'oid-2']),
@@ -57,8 +57,8 @@ function setup({
     getAgentGraphNodes: jest.fn(async (ids: string[]) =>
       ids.map((id) => ({ id, provider: 'openAI', model: `model-${id}` })),
     ),
-  } satisfies ScheduleToolsDeps['agents'];
-  const tools = createScheduleTools(
+  } satisfies HelperToolsDeps['agents'];
+  const tools = createHelperTools(
     { handlers, getRoleByName, domain, agents },
     { req, agent: { id: 'agent-1', name: 'Writer', provider: 'openAI', model: 'gpt-5' } },
   );
@@ -66,15 +66,15 @@ function setup({
   return { calls, handlers, byName, user, agents };
 }
 
-describe('createScheduleTools', () => {
+describe('createHelperTools', () => {
   it('returns every tool by name', () => {
     const { byName } = setup();
-    expect(Object.keys(byName).sort()).toEqual(Object.values(scheduleToolNames).sort());
+    expect(Object.keys(byName).sort()).toEqual(Object.values(helperToolNames).sort());
   });
 
   it('returns the id and link of the current chat from the run thread', async () => {
     const { byName } = setup({ conversationId: 'from-body' });
-    const result = await byName[scheduleToolNames.current].invoke(
+    const result = await byName[helperToolNames.current].invoke(
       {},
       { configurable: { thread_id: 'conv-1' } },
     );
@@ -86,14 +86,14 @@ describe('createScheduleTools', () => {
 
   it('falls back to the request conversation and omits the link without a domain', async () => {
     const { byName } = setup({ conversationId: 'conv-2', domain: '' });
-    expect(JSON.parse(await byName[scheduleToolNames.current].invoke({}))).toEqual({
+    expect(JSON.parse(await byName[helperToolNames.current].invoke({}))).toEqual({
       conversationId: 'conv-2',
     });
   });
 
   it('reports a chat that has no id yet', async () => {
     const { byName } = setup({ conversationId: 'new' });
-    expect(JSON.parse(await byName[scheduleToolNames.current].invoke({}))).toEqual({
+    expect(JSON.parse(await byName[helperToolNames.current].invoke({}))).toEqual({
       ok: false,
       error: 'The current chat has no id yet.',
     });
@@ -101,7 +101,7 @@ describe('createScheduleTools', () => {
 
   it('lists schedules through the list handler', async () => {
     const { byName, handlers, calls, user } = setup({ body: { schedules: [], limits: {} } });
-    const result = await byName[scheduleToolNames.list].invoke({});
+    const result = await byName[helperToolNames.list].invoke({});
     expect(JSON.parse(result)).toEqual({ schedules: [], limits: {} });
     expect(handlers.listSchedules).toHaveBeenCalledTimes(1);
     expect(calls[0].user).toBe(user);
@@ -118,7 +118,7 @@ describe('createScheduleTools', () => {
 
   it('names the agent of each listed schedule', async () => {
     const { byName } = setup({ body: listed });
-    const result = JSON.parse(await byName[scheduleToolNames.list].invoke({}));
+    const result = JSON.parse(await byName[helperToolNames.list].invoke({}));
     expect(result).toEqual({
       schedules: [
         { id: 's1', agent_id: 'agent-1', agent_name: 'Writer' },
@@ -131,13 +131,13 @@ describe('createScheduleTools', () => {
 
   it('lists only the schedules of the given agent', async () => {
     const { byName } = setup({ body: listed });
-    const result = JSON.parse(await byName[scheduleToolNames.list].invoke({ agent_id: 'agent-2' }));
+    const result = JSON.parse(await byName[helperToolNames.list].invoke({ agent_id: 'agent-2' }));
     expect(result.schedules).toEqual([{ id: 's2', agent_id: 'agent-2', agent_name: 'Reviewer' }]);
   });
 
   it('returns the current agent', async () => {
     const { byName } = setup();
-    expect(JSON.parse(await byName[scheduleToolNames.agent].invoke({}))).toEqual({
+    expect(JSON.parse(await byName[helperToolNames.agent].invoke({}))).toEqual({
       id: 'agent-1',
       name: 'Writer',
       provider: 'openAI',
@@ -147,7 +147,7 @@ describe('createScheduleTools', () => {
 
   it('lists the agents the user can view, with provider and model', async () => {
     const { byName, agents } = setup();
-    const result = JSON.parse(await byName[scheduleToolNames.agents].invoke({}));
+    const result = JSON.parse(await byName[helperToolNames.agents].invoke({}));
     expect(result).toEqual({
       agents: [
         { id: 'agent-1', name: 'Writer', provider: 'openAI', model: 'model-agent-1' },
@@ -162,7 +162,7 @@ describe('createScheduleTools', () => {
 
   it('lists every tenant agent for a manager', async () => {
     const { byName, agents } = setup({ manager: true });
-    await byName[scheduleToolNames.agents].invoke({});
+    await byName[helperToolNames.agents].invoke({});
     expect(agents.getListAgentsByAccess).toHaveBeenCalledWith(
       expect.objectContaining({ accessibleIds: null, tenantId: null }),
     );
@@ -170,7 +170,7 @@ describe('createScheduleTools', () => {
 
   it('fills the agent, timezone, project and request key on create', async () => {
     const { byName, calls } = setup({ status: 201 });
-    const result = await byName[scheduleToolNames.create].invoke({
+    const result = await byName[helperToolNames.create].invoke({
       name: 'Daily digest',
       prompt: 'Summarize the news',
       cadence: { frequency: 'daily', hour: 8, minute: 0 },
@@ -189,7 +189,7 @@ describe('createScheduleTools', () => {
 
   it('keeps an explicit null project on create', async () => {
     const { byName, calls } = setup({ status: 201 });
-    await byName[scheduleToolNames.create].invoke({
+    await byName[helperToolNames.create].invoke({
       name: 'Daily digest',
       prompt: 'Summarize the news',
       cadence: { frequency: 'cron', expression: '0 8 * * *' },
@@ -203,15 +203,15 @@ describe('createScheduleTools', () => {
 
   it('refuses writes without the CREATE permission', async () => {
     const { byName, handlers } = setup({ create: false });
-    const result = await byName[scheduleToolNames.remove].invoke({ id: 'sched-1' });
+    const result = await byName[helperToolNames.remove].invoke({ id: 'sched-1' });
     expect(JSON.parse(result)).toEqual(expect.objectContaining({ ok: false, status: 403 }));
     expect(handlers.deleteSchedule).not.toHaveBeenCalled();
   });
 
   it('sends the id as a route param on update and delete', async () => {
     const { byName, calls } = setup();
-    await byName[scheduleToolNames.update].invoke({ id: 'sched-1', enabled: false });
-    await byName[scheduleToolNames.remove].invoke({ id: 'sched-1' });
+    await byName[helperToolNames.update].invoke({ id: 'sched-1', enabled: false });
+    await byName[helperToolNames.remove].invoke({ id: 'sched-1' });
     expect(calls[0]).toEqual(
       expect.objectContaining({ params: { id: 'sched-1' }, body: { enabled: false } }),
     );
@@ -220,7 +220,7 @@ describe('createScheduleTools', () => {
 
   it('reports a handler failure with its status and error', async () => {
     const { byName } = setup({ status: 400, body: { error: 'Invalid cron expression' } });
-    const result = await byName[scheduleToolNames.update].invoke({
+    const result = await byName[helperToolNames.update].invoke({
       id: 'sched-1',
       cadence: { frequency: 'cron', expression: 'bad' },
     });
@@ -232,20 +232,20 @@ describe('createScheduleTools', () => {
   });
 });
 
-describe('schedule tool catalog', () => {
+describe('helper tool catalog', () => {
   it('defines JSON schemas with the required create fields', () => {
-    const schema = scheduleToolDefinitions[scheduleToolNames.create].schema as {
+    const schema = helperToolDefinitions[helperToolNames.create].schema as {
       required?: string[];
     };
     expect(schema.required?.sort()).toEqual(['cadence', 'name', 'prompt']);
   });
 
   it('follows the admin include and exclude lists', () => {
-    expect(getScheduleCatalogTools([], [])).toHaveLength(Object.keys(scheduleToolNames).length);
-    expect(getScheduleCatalogTools([], [scheduleToolNames.list])).toHaveLength(0);
-    expect(getScheduleCatalogTools(['calculator'], [])).toHaveLength(0);
-    expect(getScheduleCatalogTools([scheduleToolNames.list], [])).toHaveLength(
-      Object.keys(scheduleToolNames).length,
+    expect(getHelperCatalogTools([], [])).toHaveLength(Object.keys(helperToolNames).length);
+    expect(getHelperCatalogTools([], [helperToolNames.list])).toHaveLength(0);
+    expect(getHelperCatalogTools(['calculator'], [])).toHaveLength(0);
+    expect(getHelperCatalogTools([helperToolNames.list], [])).toHaveLength(
+      Object.keys(helperToolNames).length,
     );
   });
 });
