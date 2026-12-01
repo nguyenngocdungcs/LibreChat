@@ -1,7 +1,7 @@
 import { Permissions, PermissionTypes } from 'librechat-data-provider';
 import type { IRole, IUser } from '@librechat/data-schemas';
 import type { Response } from 'express';
-import type { ScheduleToolsContext } from './tools';
+import type { ScheduleToolsContext, ScheduleToolsDeps } from './tools';
 import type { SchedulesHandlers } from './handlers';
 import type { ServerRequest } from '~/types';
 import { scheduleToolNames, getScheduleCatalogTools, scheduleToolDefinitions } from './toolkit';
@@ -22,6 +22,7 @@ function setup({
   body = { id: 'sched-1' } as unknown,
   domain = 'https://chat.example.com/app',
   conversationId = undefined as string | undefined,
+  manager = false,
 } = {}) {
   const calls: Call[] = [];
   const handlers = {
@@ -44,12 +45,25 @@ function setup({
     user,
     body: { timezone: 'Asia/Ho_Chi_Minh', chatProjectId: 'project-1', conversationId },
   } as unknown as ScheduleToolsContext['req'];
+  const agents = {
+    hasCapability: jest.fn(async () => manager),
+    findAccessibleResources: jest.fn(async () => ['oid-1', 'oid-2']),
+    getListAgentsByAccess: jest.fn(async () => ({
+      data: [
+        { id: 'agent-1', name: 'Writer' },
+        { id: 'agent-2', name: 'Reviewer' },
+      ],
+    })),
+    getAgentGraphNodes: jest.fn(async (ids: string[]) =>
+      ids.map((id) => ({ id, provider: 'openAI', model: `model-${id}` })),
+    ),
+  } satisfies ScheduleToolsDeps['agents'];
   const tools = createScheduleTools(
-    { handlers, getRoleByName, domain },
-    { req, agentId: 'agent-1' },
+    { handlers, getRoleByName, domain, agents },
+    { req, agent: { id: 'agent-1', name: 'Writer', provider: 'openAI', model: 'gpt-5' } },
   );
   const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
-  return { calls, handlers, byName, user };
+  return { calls, handlers, byName, user, agents };
 }
 
 describe('createScheduleTools', () => {
@@ -91,6 +105,67 @@ describe('createScheduleTools', () => {
     expect(JSON.parse(result)).toEqual({ schedules: [], limits: {} });
     expect(handlers.listSchedules).toHaveBeenCalledTimes(1);
     expect(calls[0].user).toBe(user);
+  });
+
+  const listed = {
+    schedules: [
+      { id: 's1', agent_id: 'agent-1' },
+      { id: 's2', agent_id: 'agent-2' },
+      { id: 's3', agent_id: 'agent-gone' },
+    ],
+    limits: { maxPerUser: 10 },
+  };
+
+  it('names the agent of each listed schedule', async () => {
+    const { byName } = setup({ body: listed });
+    const result = JSON.parse(await byName[scheduleToolNames.list].invoke({}));
+    expect(result).toEqual({
+      schedules: [
+        { id: 's1', agent_id: 'agent-1', agent_name: 'Writer' },
+        { id: 's2', agent_id: 'agent-2', agent_name: 'Reviewer' },
+        { id: 's3', agent_id: 'agent-gone' },
+      ],
+      limits: { maxPerUser: 10 },
+    });
+  });
+
+  it('lists only the schedules of the given agent', async () => {
+    const { byName } = setup({ body: listed });
+    const result = JSON.parse(await byName[scheduleToolNames.list].invoke({ agent_id: 'agent-2' }));
+    expect(result.schedules).toEqual([{ id: 's2', agent_id: 'agent-2', agent_name: 'Reviewer' }]);
+  });
+
+  it('returns the current agent', async () => {
+    const { byName } = setup();
+    expect(JSON.parse(await byName[scheduleToolNames.agent].invoke({}))).toEqual({
+      id: 'agent-1',
+      name: 'Writer',
+      provider: 'openAI',
+      model: 'gpt-5',
+    });
+  });
+
+  it('lists the agents the user can view, with provider and model', async () => {
+    const { byName, agents } = setup();
+    const result = JSON.parse(await byName[scheduleToolNames.agents].invoke({}));
+    expect(result).toEqual({
+      agents: [
+        { id: 'agent-1', name: 'Writer', provider: 'openAI', model: 'model-agent-1' },
+        { id: 'agent-2', name: 'Reviewer', provider: 'openAI', model: 'model-agent-2' },
+      ],
+    });
+    expect(agents.getListAgentsByAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ accessibleIds: ['oid-1', 'oid-2'], limit: null }),
+    );
+    expect(agents.getAgentGraphNodes).toHaveBeenCalledWith(['agent-1', 'agent-2']);
+  });
+
+  it('lists every tenant agent for a manager', async () => {
+    const { byName, agents } = setup({ manager: true });
+    await byName[scheduleToolNames.agents].invoke({});
+    expect(agents.getListAgentsByAccess).toHaveBeenCalledWith(
+      expect.objectContaining({ accessibleIds: null, tenantId: null }),
+    );
   });
 
   it('fills the agent, timezone, project and request key on create', async () => {

@@ -85,10 +85,10 @@
     "authConfig": []
   },
   {
-    "name": "Scheduled Chats",
+    "name": "Agent Helper",
     "pluginKey": "list_scheduled_chats",
     "toolkit": true,
-    "description": "Let the agent list, create, update and delete your scheduled chats.",
+    "description": "Tools that help the agent work: see itself and the other agents, link to the current chat, and list, create, update and delete your scheduled chats.",
     "agentsOnly": true,
     "authConfig": []
   },
