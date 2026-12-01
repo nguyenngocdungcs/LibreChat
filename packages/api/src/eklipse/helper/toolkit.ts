@@ -13,7 +13,7 @@ import type { ExtendedJsonSchema } from '~/tools/registry/schema';
  * handlers.
  */
 
-export const scheduleToolNames = {
+export const helperToolNames = {
   list: 'list_scheduled_chats',
   create: 'create_scheduled_chat',
   update: 'update_scheduled_chat',
@@ -24,7 +24,7 @@ export const scheduleToolNames = {
 } as const;
 
 /** The library entry is the list tool; picking it gives the agent the whole set. */
-export const scheduleToolkitExpansion: {
+export const helperToolkitExpansion: {
   readonly list_scheduled_chats: readonly [
     'create_scheduled_chat',
     'update_scheduled_chat',
@@ -127,64 +127,40 @@ function toJSONSchema(schema: z.ZodObject): ExtendedJsonSchema {
 }
 
 /** Same shape as `ToolRegistryDefinition`, declared here to keep the registry out of this module. */
-export interface ScheduleToolDefinition {
+export interface HelperToolDefinition {
   name: string;
   description: string;
   schema: ExtendedJsonSchema;
   toolType: 'builtin';
 }
 
-function definition(
-  name: string,
-  description: string,
-  schema: z.ZodObject,
-): ScheduleToolDefinition {
+function definition(name: string, description: string, schema: z.ZodObject): HelperToolDefinition {
   return { name, description, schema: toJSONSchema(schema), toolType: 'builtin' };
 }
 
-export const scheduleToolDefinitions: Record<string, ScheduleToolDefinition> = {
-  [scheduleToolNames.list]: definition(scheduleToolNames.list, descriptions.list, listSchema),
-  [scheduleToolNames.create]: definition(
-    scheduleToolNames.create,
-    descriptions.create,
-    createSchema,
-  ),
-  [scheduleToolNames.update]: definition(
-    scheduleToolNames.update,
-    descriptions.update,
-    updateSchema,
-  ),
-  [scheduleToolNames.remove]: definition(
-    scheduleToolNames.remove,
-    descriptions.remove,
-    removeSchema,
-  ),
-  [scheduleToolNames.current]: definition(
-    scheduleToolNames.current,
-    descriptions.current,
-    emptySchema,
-  ),
-  [scheduleToolNames.agent]: definition(scheduleToolNames.agent, descriptions.agent, emptySchema),
-  [scheduleToolNames.agents]: definition(
-    scheduleToolNames.agents,
-    descriptions.agents,
-    emptySchema,
-  ),
+export const helperToolDefinitions: Record<string, HelperToolDefinition> = {
+  [helperToolNames.list]: definition(helperToolNames.list, descriptions.list, listSchema),
+  [helperToolNames.create]: definition(helperToolNames.create, descriptions.create, createSchema),
+  [helperToolNames.update]: definition(helperToolNames.update, descriptions.update, updateSchema),
+  [helperToolNames.remove]: definition(helperToolNames.remove, descriptions.remove, removeSchema),
+  [helperToolNames.current]: definition(helperToolNames.current, descriptions.current, emptySchema),
+  [helperToolNames.agent]: definition(helperToolNames.agent, descriptions.agent, emptySchema),
+  [helperToolNames.agents]: definition(helperToolNames.agents, descriptions.agents, emptySchema),
 };
 
 /** Catalog entries for the tool library; the admin include/exclude lists match the library key. */
-export function getScheduleCatalogTools(
+export function getHelperCatalogTools(
   included: string[],
   filtered: string[],
 ): Array<{
   type: 'function';
   function: { name: string; description: string; parameters: ExtendedJsonSchema };
 }> {
-  const key = scheduleToolNames.list;
+  const key = helperToolNames.list;
   if (included.length > 0 ? !included.includes(key) : filtered.includes(key)) {
     return [];
   }
-  return Object.values(scheduleToolDefinitions).map(({ name, description, schema }) => ({
+  return Object.values(helperToolDefinitions).map(({ name, description, schema }) => ({
     type: 'function' as const,
     function: { name, description, parameters: schema },
   }));
@@ -215,7 +191,7 @@ export interface ScheduleRemoveInput {
 }
 
 /** What each tool does when called; every method returns the tool's text result. */
-export interface ScheduleToolRunner {
+export interface HelperToolRunner {
   list: (input: ScheduleListInput) => Promise<string>;
   create: (input: ScheduleCreateInput) => Promise<string>;
   update: (input: ScheduleUpdateInput) => Promise<string>;
@@ -226,25 +202,25 @@ export interface ScheduleToolRunner {
   agents: () => Promise<string>;
 }
 
-export function buildScheduleTools(run: ScheduleToolRunner): DynamicStructuredTool[] {
+export function buildHelperTools(run: HelperToolRunner): DynamicStructuredTool[] {
   return [
     tool((input: ScheduleListInput) => run.list(input), {
-      name: scheduleToolNames.list,
+      name: helperToolNames.list,
       description: descriptions.list,
       schema: listSchema,
     }),
     tool((input: ScheduleCreateInput) => run.create(input), {
-      name: scheduleToolNames.create,
+      name: helperToolNames.create,
       description: descriptions.create,
       schema: createSchema,
     }),
     tool((input: ScheduleUpdateInput) => run.update(input), {
-      name: scheduleToolNames.update,
+      name: helperToolNames.update,
       description: descriptions.update,
       schema: updateSchema,
     }),
     tool((input: ScheduleRemoveInput) => run.remove(input), {
-      name: scheduleToolNames.remove,
+      name: helperToolNames.remove,
       description: descriptions.remove,
       schema: removeSchema,
     }),
@@ -254,18 +230,18 @@ export function buildScheduleTools(run: ScheduleToolRunner): DynamicStructuredTo
         return run.current(typeof threadId === 'string' ? threadId : undefined);
       },
       {
-        name: scheduleToolNames.current,
+        name: helperToolNames.current,
         description: descriptions.current,
         schema: emptySchema,
       },
     ),
     tool(() => run.agent(), {
-      name: scheduleToolNames.agent,
+      name: helperToolNames.agent,
       description: descriptions.agent,
       schema: emptySchema,
     }),
     tool(() => run.agents(), {
-      name: scheduleToolNames.agents,
+      name: helperToolNames.agents,
       description: descriptions.agents,
       schema: emptySchema,
     }),

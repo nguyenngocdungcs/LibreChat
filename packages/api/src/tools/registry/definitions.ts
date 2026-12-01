@@ -5,7 +5,7 @@ import {
 } from '@librechat/agents';
 import type { ExtendedJsonSchema } from './schema';
 import { AskUserQuestionToolDefinition } from '~/agents/hitl/askUserQuestionTool';
-import { scheduleToolDefinitions } from '~/schedules/toolkit';
+import { helperToolDefinitions } from '~/eklipse/helper/toolkit';
 import { geminiToolkit } from '~/tools/toolkits/gemini';
 import { oaiToolkit } from '~/tools/toolkits/oai';
 
@@ -304,7 +304,7 @@ export const fileSearchSchema: ExtendedJsonSchema = {
 
 /** Tool definitions registry - maps tool names to their definitions */
 export const toolDefinitions: Record<string, ToolRegistryDefinition> = {
-  ...scheduleToolDefinitions,
+  ...helperToolDefinitions,
   google: {
     name: 'google',
     description:

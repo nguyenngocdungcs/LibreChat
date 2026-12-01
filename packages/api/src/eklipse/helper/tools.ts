@@ -4,11 +4,11 @@ import type { DynamicStructuredTool } from '@librechat/agents/langchain/tools';
 import type { IUser } from '@librechat/data-schemas';
 import type { Request, Response } from 'express';
 import type { AgentDirectoryDeps, AgentSummary } from './agents';
+import type { SchedulesHandlers } from '~/schedules/handlers';
 import type { CheckAccessParams } from '~/middleware/access';
 import type { ServerRequest, RequestBody } from '~/types';
-import type { SchedulesHandlers } from './handlers';
 import { checkAccessWithRequestCache } from '~/middleware/access';
-import { buildScheduleTools } from './toolkit';
+import { buildHelperTools } from './toolkit';
 import { listAgents } from './agents';
 
 /**
@@ -20,7 +20,7 @@ import { listAgents } from './agents';
  * view.
  */
 
-export interface ScheduleToolsDeps {
+export interface HelperToolsDeps {
   handlers: SchedulesHandlers;
   getRoleByName: CheckAccessParams['getRoleByName'];
   /** Public URL of the app (`DOMAIN_CLIENT`); the base of conversation links. */
@@ -28,7 +28,7 @@ export interface ScheduleToolsDeps {
   agents: AgentDirectoryDeps;
 }
 
-export interface ScheduleToolsContext {
+export interface HelperToolsContext {
   req: Request & { user?: IUser };
   /** The agent the tools run under; the default agent of a new schedule. */
   agent?: { id: string; name?: string | null; provider?: string; model?: string };
@@ -94,9 +94,9 @@ const denied = JSON.stringify({
 
 const noUser = JSON.stringify({ ok: false, error: 'No user is signed in.' });
 
-export function createScheduleTools(
-  deps: ScheduleToolsDeps,
-  { req, agent }: ScheduleToolsContext,
+export function createHelperTools(
+  deps: HelperToolsDeps,
+  { req, agent }: HelperToolsContext,
 ): DynamicStructuredTool[] {
   const { handlers, getRoleByName, domain } = deps;
   const user = req.user;
@@ -120,7 +120,7 @@ export function createScheduleTools(
   const read = [Permissions.USE];
   const write = [Permissions.USE, Permissions.CREATE];
 
-  return buildScheduleTools({
+  return buildHelperTools({
     async list({ agent_id }) {
       if (!(await allowed(read))) return denied;
       const [reply, agents] = await Promise.all([

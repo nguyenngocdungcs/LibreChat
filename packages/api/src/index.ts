@@ -230,3 +230,6 @@ export {
   startDiscordApiWorker,
   runDiscordWorker,
 } from './channels/discord/process';
+
+/* Eklipse fork */
+export * from './eklipse/helper';
