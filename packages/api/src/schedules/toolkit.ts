@@ -6,9 +6,11 @@ import type { TScheduleCadence } from 'librechat-data-provider';
 import type { ExtendedJsonSchema } from '~/tools/registry/schema';
 
 /**
- * Names, input schemas and catalog entries of the scheduled chat tools.
- * Kept apart from the handler wiring (`./tools`) so the tool registry can
- * import it without loading the schedule handlers.
+ * Names, input schemas and catalog entries of the Agent Helper tools: the
+ * scheduled chat tools and the tools that tell an agent about itself, the
+ * other agents and the current chat. Kept apart from the handler wiring
+ * (`./tools`) so the tool registry can import it without loading the schedule
+ * handlers.
  */
 
 export const scheduleToolNames = {
@@ -17,6 +19,8 @@ export const scheduleToolNames = {
   update: 'update_scheduled_chat',
   remove: 'delete_scheduled_chat',
   current: 'get_current_chat',
+  agent: 'get_current_agent',
+  agents: 'list_agents',
 } as const;
 
 /** The library entry is the list tool; picking it gives the agent the whole set. */
@@ -26,6 +30,8 @@ export const scheduleToolkitExpansion: {
     'update_scheduled_chat',
     'delete_scheduled_chat',
     'get_current_chat',
+    'get_current_agent',
+    'list_agents',
   ];
 } = {
   list_scheduled_chats: [
@@ -33,6 +39,8 @@ export const scheduleToolkitExpansion: {
     'update_scheduled_chat',
     'delete_scheduled_chat',
     'get_current_chat',
+    'get_current_agent',
+    'list_agents',
   ],
 };
 
@@ -55,9 +63,16 @@ const update = updateSchedulePayloadSchema.shape;
  */
 const prompt = z.string().trim().min(1);
 
-const listSchema = z.object({});
+const listSchema = z.object({
+  agent_id: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .describe('List only the scheduled chats of this agent. Omit to list all of them.'),
+});
 
-const currentSchema = z.object({});
+const emptySchema = z.object({});
 
 const createSchema = z.object({
   name: create.name.describe('Short name of the scheduled chat.'),
@@ -88,8 +103,8 @@ const removeSchema = z.object({
 
 const descriptions = {
   list:
-    "List the user's scheduled chats with their cadence, next run, last run and status, " +
-    'and the limits that apply to new schedules.',
+    "List the user's scheduled chats with their agent (agent_id and agent_name), cadence, " +
+    'next run, last run and status, and the limits that apply to new schedules.',
   create:
     'Create a scheduled chat: the agent runs the prompt in a new chat on the given cadence. ' +
     'Confirm the details with the user before you call this tool.',
@@ -99,6 +114,8 @@ const descriptions = {
   current:
     'Get the id and link of the current chat. Put the link in a message (for example on Slack) ' +
     'so the user can open this chat and reply here.',
+  agent: 'Get your own agent id, name, provider and model.',
+  agents: 'List the agents the user can use, with their id, name, provider and model.',
 };
 
 function toJSONSchema(schema: z.ZodObject): ExtendedJsonSchema {
@@ -145,7 +162,13 @@ export const scheduleToolDefinitions: Record<string, ScheduleToolDefinition> = {
   [scheduleToolNames.current]: definition(
     scheduleToolNames.current,
     descriptions.current,
-    currentSchema,
+    emptySchema,
+  ),
+  [scheduleToolNames.agent]: definition(scheduleToolNames.agent, descriptions.agent, emptySchema),
+  [scheduleToolNames.agents]: definition(
+    scheduleToolNames.agents,
+    descriptions.agents,
+    emptySchema,
   ),
 };
 
@@ -165,6 +188,11 @@ export function getScheduleCatalogTools(
     type: 'function' as const,
     function: { name, description, parameters: schema },
   }));
+}
+
+/** Input of list_scheduled_chats; matches `listSchema`. */
+export interface ScheduleListInput {
+  agent_id?: string;
 }
 
 /** Input of create_scheduled_chat; matches `createSchema`. */
@@ -188,17 +216,19 @@ export interface ScheduleRemoveInput {
 
 /** What each tool does when called; every method returns the tool's text result. */
 export interface ScheduleToolRunner {
-  list: () => Promise<string>;
+  list: (input: ScheduleListInput) => Promise<string>;
   create: (input: ScheduleCreateInput) => Promise<string>;
   update: (input: ScheduleUpdateInput) => Promise<string>;
   remove: (input: ScheduleRemoveInput) => Promise<string>;
   /** Receives the run's thread id, which is the current conversation id. */
   current: (threadId: string | undefined) => Promise<string>;
+  agent: () => Promise<string>;
+  agents: () => Promise<string>;
 }
 
 export function buildScheduleTools(run: ScheduleToolRunner): DynamicStructuredTool[] {
   return [
-    tool(() => run.list(), {
+    tool((input: ScheduleListInput) => run.list(input), {
       name: scheduleToolNames.list,
       description: descriptions.list,
       schema: listSchema,
@@ -226,8 +256,18 @@ export function buildScheduleTools(run: ScheduleToolRunner): DynamicStructuredTo
       {
         name: scheduleToolNames.current,
         description: descriptions.current,
-        schema: currentSchema,
+        schema: emptySchema,
       },
     ),
+    tool(() => run.agent(), {
+      name: scheduleToolNames.agent,
+      description: descriptions.agent,
+      schema: emptySchema,
+    }),
+    tool(() => run.agents(), {
+      name: scheduleToolNames.agents,
+      description: descriptions.agents,
+      schema: emptySchema,
+    }),
   ];
 }

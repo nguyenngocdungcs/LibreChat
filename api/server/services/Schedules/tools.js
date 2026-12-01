@@ -1,5 +1,7 @@
 const { createScheduleTools } = require('@librechat/api');
-const { getRoleByName } = require('~/models');
+const { findAccessibleResources } = require('~/server/services/PermissionService');
+const { hasCapability } = require('~/server/middleware/roles/capabilities');
+const { getRoleByName, getListAgentsByAccess, getAgentGraphNodes } = require('~/models');
 
 /**
  * The schedule REST handlers, registered by the schedules route when it loads.
@@ -12,14 +14,19 @@ function setScheduleHandlers(value) {
   handlers = value;
 }
 
-/** Builds the scheduled chat tools for one agent run. */
+/** Builds the Agent Helper tools for one agent run. */
 function loadScheduleTools({ req, agent }) {
   if (handlers == null) {
     throw new Error('Scheduled chat handlers are not registered');
   }
   return createScheduleTools(
-    { handlers, getRoleByName, domain: process.env.DOMAIN_CLIENT },
-    { req, agentId: agent?.id },
+    {
+      handlers,
+      getRoleByName,
+      domain: process.env.DOMAIN_CLIENT,
+      agents: { hasCapability, findAccessibleResources, getListAgentsByAccess, getAgentGraphNodes },
+    },
+    { req, agent },
   );
 }
 
