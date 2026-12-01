@@ -20,6 +20,8 @@ import { buildScheduleTools } from './toolkit';
 export interface ScheduleToolsDeps {
   handlers: SchedulesHandlers;
   getRoleByName: CheckAccessParams['getRoleByName'];
+  /** Public URL of the app (`DOMAIN_CLIENT`); the base of conversation links. */
+  domain?: string;
 }
 
 export interface ScheduleToolsContext {
@@ -71,6 +73,15 @@ function format(reply: Reply): string {
   return JSON.stringify(reply.body ?? { ok: true });
 }
 
+/** `<domain>/c/<id>`; keeps a base path in the domain. Undefined without a domain. */
+function link(domain: string | undefined, conversationId: string): string | undefined {
+  if (!domain) {
+    return undefined;
+  }
+  const base = domain.endsWith('/') ? domain : `${domain}/`;
+  return new URL(`c/${encodeURIComponent(conversationId)}`, base).toString();
+}
+
 const denied = JSON.stringify({
   ok: false,
   status: 403,
@@ -81,10 +92,10 @@ export function createScheduleTools(
   deps: ScheduleToolsDeps,
   { req, agentId }: ScheduleToolsContext,
 ): DynamicStructuredTool[] {
-  const { handlers, getRoleByName } = deps;
+  const { handlers, getRoleByName, domain } = deps;
   const user = req.user;
   /** The current chat's timezone and project: the defaults of a new schedule. */
-  const chat: Pick<RequestBody, 'timezone' | 'chatProjectId'> = req.body ?? {};
+  const chat: Pick<RequestBody, 'timezone' | 'chatProjectId' | 'conversationId'> = req.body ?? {};
 
   async function allowed(permissions: Permissions[]): Promise<boolean> {
     if (user == null) {
@@ -125,6 +136,14 @@ export function createScheduleTools(
     async remove({ id }) {
       if (!(await allowed(write))) return denied;
       return format(await invoke(handlers.deleteSchedule, user, { params: { id } }));
+    },
+    async current(threadId) {
+      const conversationId =
+        threadId ?? (chat.conversationId !== 'new' ? chat.conversationId : undefined);
+      if (!conversationId) {
+        return JSON.stringify({ ok: false, error: 'The current chat has no id yet.' });
+      }
+      return JSON.stringify({ conversationId, url: link(domain, conversationId) });
     },
   });
 }
