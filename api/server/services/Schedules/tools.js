@@ -17,7 +17,10 @@ function loadScheduleTools({ req, agent }) {
   if (handlers == null) {
     throw new Error('Scheduled chat handlers are not registered');
   }
-  return createScheduleTools({ handlers, getRoleByName }, { req, agentId: agent?.id });
+  return createScheduleTools(
+    { handlers, getRoleByName, domain: process.env.DOMAIN_CLIENT },
+    { req, agentId: agent?.id },
+  );
 }
 
 module.exports = { setScheduleHandlers, loadScheduleTools };

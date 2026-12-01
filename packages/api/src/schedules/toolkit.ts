@@ -16,6 +16,7 @@ export const scheduleToolNames = {
   create: 'create_scheduled_chat',
   update: 'update_scheduled_chat',
   remove: 'delete_scheduled_chat',
+  current: 'get_current_chat',
 } as const;
 
 /** The library entry is the list tool; picking it gives the agent the whole set. */
@@ -24,9 +25,15 @@ export const scheduleToolkitExpansion: {
     'create_scheduled_chat',
     'update_scheduled_chat',
     'delete_scheduled_chat',
+    'get_current_chat',
   ];
 } = {
-  list_scheduled_chats: ['create_scheduled_chat', 'update_scheduled_chat', 'delete_scheduled_chat'],
+  list_scheduled_chats: [
+    'create_scheduled_chat',
+    'update_scheduled_chat',
+    'delete_scheduled_chat',
+    'get_current_chat',
+  ],
 };
 
 const cadenceHelp =
@@ -49,6 +56,8 @@ const update = updateSchedulePayloadSchema.shape;
 const prompt = z.string().trim().min(1);
 
 const listSchema = z.object({});
+
+const currentSchema = z.object({});
 
 const createSchema = z.object({
   name: create.name.describe('Short name of the scheduled chat.'),
@@ -87,6 +96,9 @@ const descriptions = {
   update:
     'Change a scheduled chat. Send only the fields to change. Set enabled to pause or resume it.',
   remove: 'Delete a scheduled chat. Confirm with the user before you call this tool.',
+  current:
+    'Get the id and link of the current chat. Put the link in a message (for example on Slack) ' +
+    'so the user can open this chat and reply here.',
 };
 
 function toJSONSchema(schema: z.ZodObject): ExtendedJsonSchema {
@@ -129,6 +141,11 @@ export const scheduleToolDefinitions: Record<string, ScheduleToolDefinition> = {
     scheduleToolNames.remove,
     descriptions.remove,
     removeSchema,
+  ),
+  [scheduleToolNames.current]: definition(
+    scheduleToolNames.current,
+    descriptions.current,
+    currentSchema,
   ),
 };
 
@@ -175,6 +192,8 @@ export interface ScheduleToolRunner {
   create: (input: ScheduleCreateInput) => Promise<string>;
   update: (input: ScheduleUpdateInput) => Promise<string>;
   remove: (input: ScheduleRemoveInput) => Promise<string>;
+  /** Receives the run's thread id, which is the current conversation id. */
+  current: (threadId: string | undefined) => Promise<string>;
 }
 
 export function buildScheduleTools(run: ScheduleToolRunner): DynamicStructuredTool[] {
@@ -199,5 +218,16 @@ export function buildScheduleTools(run: ScheduleToolRunner): DynamicStructuredTo
       description: descriptions.remove,
       schema: removeSchema,
     }),
+    tool(
+      (_input, config) => {
+        const threadId: unknown = config?.configurable?.thread_id;
+        return run.current(typeof threadId === 'string' ? threadId : undefined);
+      },
+      {
+        name: scheduleToolNames.current,
+        description: descriptions.current,
+        schema: currentSchema,
+      },
+    ),
   ];
 }

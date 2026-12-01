@@ -16,7 +16,13 @@ function fakeHandler(status: number, body: unknown, calls: Call[]) {
   });
 }
 
-function setup({ create = true, status = 200, body = { id: 'sched-1' } as unknown } = {}) {
+function setup({
+  create = true,
+  status = 200,
+  body = { id: 'sched-1' } as unknown,
+  domain = 'https://chat.example.com/app',
+  conversationId = undefined as string | undefined,
+} = {}) {
   const calls: Call[] = [];
   const handlers = {
     listSchedules: fakeHandler(status, body, calls),
@@ -36,17 +42,47 @@ function setup({ create = true, status = 200, body = { id: 'sched-1' } as unknow
   const user = { id: 'user-1', role: 'USER' } as IUser;
   const req = {
     user,
-    body: { timezone: 'Asia/Ho_Chi_Minh', chatProjectId: 'project-1' },
+    body: { timezone: 'Asia/Ho_Chi_Minh', chatProjectId: 'project-1', conversationId },
   } as unknown as ScheduleToolsContext['req'];
-  const tools = createScheduleTools({ handlers, getRoleByName }, { req, agentId: 'agent-1' });
+  const tools = createScheduleTools(
+    { handlers, getRoleByName, domain },
+    { req, agentId: 'agent-1' },
+  );
   const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
   return { calls, handlers, byName, user };
 }
 
 describe('createScheduleTools', () => {
-  it('returns the four tools by name', () => {
+  it('returns every tool by name', () => {
     const { byName } = setup();
     expect(Object.keys(byName).sort()).toEqual(Object.values(scheduleToolNames).sort());
+  });
+
+  it('returns the id and link of the current chat from the run thread', async () => {
+    const { byName } = setup({ conversationId: 'from-body' });
+    const result = await byName[scheduleToolNames.current].invoke(
+      {},
+      { configurable: { thread_id: 'conv-1' } },
+    );
+    expect(JSON.parse(result)).toEqual({
+      conversationId: 'conv-1',
+      url: 'https://chat.example.com/app/c/conv-1',
+    });
+  });
+
+  it('falls back to the request conversation and omits the link without a domain', async () => {
+    const { byName } = setup({ conversationId: 'conv-2', domain: '' });
+    expect(JSON.parse(await byName[scheduleToolNames.current].invoke({}))).toEqual({
+      conversationId: 'conv-2',
+    });
+  });
+
+  it('reports a chat that has no id yet', async () => {
+    const { byName } = setup({ conversationId: 'new' });
+    expect(JSON.parse(await byName[scheduleToolNames.current].invoke({}))).toEqual({
+      ok: false,
+      error: 'The current chat has no id yet.',
+    });
   });
 
   it('lists schedules through the list handler', async () => {
@@ -130,9 +166,11 @@ describe('schedule tool catalog', () => {
   });
 
   it('follows the admin include and exclude lists', () => {
-    expect(getScheduleCatalogTools([], [])).toHaveLength(4);
+    expect(getScheduleCatalogTools([], [])).toHaveLength(Object.keys(scheduleToolNames).length);
     expect(getScheduleCatalogTools([], [scheduleToolNames.list])).toHaveLength(0);
     expect(getScheduleCatalogTools(['calculator'], [])).toHaveLength(0);
-    expect(getScheduleCatalogTools([scheduleToolNames.list], [])).toHaveLength(4);
+    expect(getScheduleCatalogTools([scheduleToolNames.list], [])).toHaveLength(
+      Object.keys(scheduleToolNames).length,
+    );
   });
 });
