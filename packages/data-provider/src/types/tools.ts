@@ -164,6 +164,12 @@ export type ToolOptions = {
    * @default false
    */
   describe_intent?: boolean;
+  /**
+   * [eklipse] Agent Helper only: if true, the scheduled chat tools see and
+   * change the schedules of every agent, not only the current agent's.
+   * @default false
+   */
+  manage_all_schedules?: boolean;
 };
 
 /**

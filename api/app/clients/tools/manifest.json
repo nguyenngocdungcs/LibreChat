@@ -88,7 +88,7 @@
     "name": "Agent Helper",
     "pluginKey": "list_scheduled_chats",
     "toolkit": true,
-    "description": "Tools that help the agent work: see itself and the other agents, link to the current chat, and list, create, update and delete your scheduled chats.",
+    "description": "Tools that help the agent work: see itself and the other agents, link to the current chat, and list, create, update and delete scheduled chats. By default the agent manages only its own scheduled chats.",
     "agentsOnly": true,
     "authConfig": []
   },

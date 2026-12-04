@@ -1,4 +1,5 @@
 import type { AgentItem } from './types';
+import { AGENT_HELPER_TOOL_ID } from '~/components/Eklipse/constants';
 import { pluginNeedsAuth } from './auth';
 
 /**
@@ -22,7 +23,8 @@ export function hasConfigurableSettings(item: AgentItem): boolean {
         (item.id === 'web_search' && item.userProvidedAuth === true)
       );
     case 'tool':
-      return pluginNeedsAuth(item.plugin);
+      // [eklipse] Agent Helper has its own option in the dialog.
+      return pluginNeedsAuth(item.plugin) || item.id === AGENT_HELPER_TOOL_ID;
     case 'mcp':
     case 'action':
       return true;
