@@ -69,7 +69,7 @@ const listSchema = z.object({
     .trim()
     .min(1)
     .optional()
-    .describe('List only the scheduled chats of this agent. Omit to list all of them.'),
+    .describe('List only the scheduled chats of this agent. Omit to list all you can see.'),
 });
 
 const emptySchema = z.object({});
@@ -101,16 +101,24 @@ const removeSchema = z.object({
   id: z.string().trim().min(1).describe('Id of the scheduled chat, from list_scheduled_chats.'),
 });
 
+/** Told to the agent on every scheduled chat tool: the agent scope of `manage_all_schedules`. */
+const scopeHelp =
+  ' You see and change only your own scheduled chats, unless this agent may manage ' +
+  'the scheduled chats of all agents.';
+
 const descriptions = {
   list:
     "List the user's scheduled chats with their agent (agent_id and agent_name), cadence, " +
-    'next run, last run and status, and the limits that apply to new schedules.',
+    'next run, last run and status, and the limits that apply to new schedules.' +
+    scopeHelp,
   create:
     'Create a scheduled chat: the agent runs the prompt in a new chat on the given cadence. ' +
-    'Confirm the details with the user before you call this tool.',
+    'Confirm the details with the user before you call this tool.' +
+    scopeHelp,
   update:
-    'Change a scheduled chat. Send only the fields to change. Set enabled to pause or resume it.',
-  remove: 'Delete a scheduled chat. Confirm with the user before you call this tool.',
+    'Change a scheduled chat. Send only the fields to change. Set enabled to pause or resume it.' +
+    scopeHelp,
+  remove: 'Delete a scheduled chat. Confirm with the user before you call this tool.' + scopeHelp,
   current:
     'Get the id and link of the current chat. Put the link in a message (for example on Slack) ' +
     'so the user can open this chat and reply here.',

@@ -5,7 +5,7 @@ import type { HelperToolsContext, HelperToolsDeps } from './tools';
 import type { SchedulesHandlers } from '~/schedules/handlers';
 import type { ServerRequest } from '~/types';
 import { helperToolNames, getHelperCatalogTools, helperToolDefinitions } from './toolkit';
-import { createHelperTools } from './tools';
+import { canManageAllSchedules, createHelperTools } from './tools';
 
 type Call = { params: unknown; body: unknown; user: unknown };
 
@@ -23,11 +23,17 @@ function setup({
   domain = 'https://chat.example.com/app',
   conversationId = undefined as string | undefined,
   manager = false,
+  manageAll = true,
+  stored = { id: 'sched-1', agent_id: 'agent-1', configRevision: 3 } as unknown,
 } = {}) {
   const calls: Call[] = [];
   const handlers = {
     listSchedules: fakeHandler(status, body, calls),
-    getSchedule: fakeHandler(status, body, calls),
+    getSchedule: fakeHandler(
+      stored == null ? 404 : 200,
+      stored ?? { error: 'Schedule not found' },
+      calls,
+    ),
     createSchedule: fakeHandler(status, body, calls),
     updateSchedule: fakeHandler(status, body, calls),
     deleteSchedule: fakeHandler(status, body, calls),
@@ -60,7 +66,18 @@ function setup({
   } satisfies HelperToolsDeps['agents'];
   const tools = createHelperTools(
     { handlers, getRoleByName, domain, agents },
-    { req, agent: { id: 'agent-1', name: 'Writer', provider: 'openAI', model: 'gpt-5' } },
+    {
+      req,
+      agent: {
+        id: 'agent-1',
+        name: 'Writer',
+        provider: 'openAI',
+        model: 'gpt-5',
+        tool_options: manageAll
+          ? { [helperToolNames.list]: { manage_all_schedules: true } }
+          : undefined,
+      },
+    },
   );
   const byName = Object.fromEntries(tools.map((t) => [t.name, t]));
   return { calls, handlers, byName, user, agents };
@@ -229,6 +246,133 @@ describe('createHelperTools', () => {
       status: 400,
       error: 'Invalid cron expression',
     });
+  });
+});
+
+describe('agent scope without manage_all_schedules', () => {
+  const listed = {
+    schedules: [
+      { id: 's1', agent_id: 'agent-1' },
+      { id: 's2', agent_id: 'agent-2' },
+    ],
+    limits: {},
+  };
+
+  it('reads the option from the toolkit entry of tool_options', () => {
+    expect(canManageAllSchedules(undefined)).toBe(false);
+    expect(canManageAllSchedules({ [helperToolNames.list]: { run_in_background: true } })).toBe(
+      false,
+    );
+    expect(canManageAllSchedules({ [helperToolNames.list]: { manage_all_schedules: true } })).toBe(
+      true,
+    );
+  });
+
+  it('lists only the schedules of the current agent', async () => {
+    const { byName } = setup({ manageAll: false, body: listed });
+    const result = JSON.parse(await byName[helperToolNames.list].invoke({}));
+    expect(result.schedules).toEqual([{ id: 's1', agent_id: 'agent-1', agent_name: 'Writer' }]);
+  });
+
+  it('returns no schedules for the filter of another agent', async () => {
+    const { byName } = setup({ manageAll: false, body: listed });
+    const result = JSON.parse(await byName[helperToolNames.list].invoke({ agent_id: 'agent-2' }));
+    expect(result.schedules).toEqual([]);
+  });
+
+  it('refuses to create a schedule for another agent', async () => {
+    const { byName, handlers } = setup({ manageAll: false, status: 201 });
+    const result = await byName[helperToolNames.create].invoke({
+      name: 'Digest',
+      prompt: 'Summarize',
+      cadence: { frequency: 'daily', hour: 8, minute: 0 },
+      agent_id: 'agent-2',
+    });
+    expect(JSON.parse(result)).toEqual(expect.objectContaining({ ok: false, status: 403 }));
+    expect(handlers.createSchedule).not.toHaveBeenCalled();
+  });
+
+  it('creates a schedule for the current agent', async () => {
+    const { byName, calls } = setup({ manageAll: false, status: 201 });
+    await byName[helperToolNames.create].invoke({
+      name: 'Digest',
+      prompt: 'Summarize',
+      cadence: { frequency: 'daily', hour: 8, minute: 0 },
+    });
+    expect(calls[0].body).toEqual(expect.objectContaining({ agent_id: 'agent-1' }));
+  });
+
+  it('updates its own schedule with the revision fence', async () => {
+    const { byName, handlers, calls } = setup({ manageAll: false });
+    await byName[helperToolNames.update].invoke({ id: 'sched-1', enabled: false });
+    expect(handlers.getSchedule).toHaveBeenCalledTimes(1);
+    expect(calls[1]).toEqual(
+      expect.objectContaining({
+        params: { id: 'sched-1' },
+        body: { enabled: false, expectedConfigRevision: 3 },
+      }),
+    );
+  });
+
+  it('treats the schedule of another agent as missing on update and delete', async () => {
+    const { byName, handlers } = setup({
+      manageAll: false,
+      stored: { id: 'sched-2', agent_id: 'agent-2', configRevision: 1 },
+    });
+    const updated = await byName[helperToolNames.update].invoke({ id: 'sched-2', enabled: false });
+    const removed = await byName[helperToolNames.remove].invoke({ id: 'sched-2' });
+    for (const result of [updated, removed]) {
+      expect(JSON.parse(result)).toEqual({ ok: false, status: 404, error: 'Schedule not found' });
+    }
+    expect(handlers.updateSchedule).not.toHaveBeenCalled();
+    expect(handlers.deleteSchedule).not.toHaveBeenCalled();
+  });
+
+  it('passes on the not found reply of the read', async () => {
+    const { byName, handlers } = setup({ manageAll: false, stored: null });
+    const result = await byName[helperToolNames.remove].invoke({ id: 'missing' });
+    expect(JSON.parse(result)).toEqual({ ok: false, status: 404, error: 'Schedule not found' });
+    expect(handlers.deleteSchedule).not.toHaveBeenCalled();
+  });
+
+  it('refuses to move its own schedule to another agent', async () => {
+    const { byName, handlers } = setup({ manageAll: false });
+    const result = await byName[helperToolNames.update].invoke({
+      id: 'sched-1',
+      agent_id: 'agent-2',
+    });
+    expect(JSON.parse(result)).toEqual(expect.objectContaining({ ok: false, status: 403 }));
+    expect(handlers.updateSchedule).not.toHaveBeenCalled();
+  });
+
+  it('deletes its own schedule', async () => {
+    const { byName, handlers } = setup({ manageAll: false });
+    await byName[helperToolNames.remove].invoke({ id: 'sched-1' });
+    expect(handlers.deleteSchedule).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('agent scope with manage_all_schedules', () => {
+  it('changes the schedule of another agent without a read', async () => {
+    const { byName, handlers, calls } = setup({
+      stored: { id: 'sched-2', agent_id: 'agent-2' },
+    });
+    await byName[helperToolNames.update].invoke({ id: 'sched-2', agent_id: 'agent-1' });
+    await byName[helperToolNames.remove].invoke({ id: 'sched-2' });
+    expect(handlers.getSchedule).not.toHaveBeenCalled();
+    expect(calls[0].body).toEqual({ agent_id: 'agent-1' });
+    expect(handlers.deleteSchedule).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates a schedule for another agent', async () => {
+    const { byName, calls } = setup({ status: 201 });
+    await byName[helperToolNames.create].invoke({
+      name: 'Digest',
+      prompt: 'Summarize',
+      cadence: { frequency: 'daily', hour: 8, minute: 0 },
+      agent_id: 'agent-2',
+    });
+    expect(calls[0].body).toEqual(expect.objectContaining({ agent_id: 'agent-2' }));
   });
 });
 

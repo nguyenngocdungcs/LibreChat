@@ -7,7 +7,9 @@ import { useUpdateUserPluginsMutation } from 'librechat-data-provider/react-quer
 import type { TError, TPluginAction } from 'librechat-data-provider';
 import type { ToolItem } from '../../items/types';
 import type { AgentForm } from '~/common';
+import HelperScheduleScope from '~/components/Eklipse/HelperScheduleScope';
 import PluginAuthForm from '~/components/Plugins/Store/PluginAuthForm';
+import { AGENT_HELPER_TOOL_ID } from '~/components/Eklipse/constants';
 import { pluginNeedsAuth } from '../../items/auth';
 import Background from '../../../Background';
 import { useLocalize } from '~/hooks';
@@ -103,6 +105,8 @@ export default function ToolSection({ item }: Props) {
           onSubmit={handleSubmit}
         />
       )}
+      {/* [eklipse] Agent Helper option */}
+      {item.id === AGENT_HELPER_TOOL_ID && <HelperScheduleScope />}
       {isBackgroundEligibleTool(item.id) && (
         <Background
           toolIds={[item.id]}

@@ -151,6 +151,7 @@ export const toolOptionsSchema: z.ZodObject<{
   describe_intent: z.ZodOptional<z.ZodBoolean>;
   approval_mode: z.ZodOptional<EnumOf<'ask' | 'allow' | 'chat' | 'always'>>;
   approval_revision: z.ZodOptional<z.ZodString>;
+  manage_all_schedules: z.ZodOptional<z.ZodBoolean>;
 }> = z.object({
   defer_loading: z.boolean().optional(),
   allowed_callers: z.array(z.enum(['direct', 'code_execution'])).optional(),
@@ -158,6 +159,8 @@ export const toolOptionsSchema: z.ZodObject<{
   describe_intent: z.boolean().optional(),
   approval_mode: z.enum(['ask', 'allow', 'chat', 'always']).optional(),
   approval_revision: z.string().uuid().optional(),
+  /** [eklipse] Agent Helper: scheduled chat tools manage every agent's schedules. */
+  manage_all_schedules: z.boolean().optional(),
 });
 
 /** Agent tool options - map of tool_id to tool options */
